@@ -47,7 +47,11 @@ REPO = Path(__file__).resolve().parent
 DB = REPO / "package-data" / "detector" / "package-detector.sqlite"
 TRUE_BEFORE, TRUE_AFTER = timedelta(minutes=10), timedelta(minutes=30)
 EMPTY_NEAR = timedelta(minutes=30)
-DELIVERY_GAP = timedelta(minutes=45)  # package frames further apart = two deliveries
+# A delivery lasts until an 'empty' frame shows the package gone. A plain
+# time gap cannot tell: night baselines are an hour apart, so a box left
+# overnight would split into one 'delivery' per hour. The cap only stops
+# two deliveries days apart, with no empty frame between, merging.
+DELIVERY_MAX_GAP = timedelta(hours=24)
 STRETCH_GAP = timedelta(seconds=90)   # polls further apart break an uncertain stretch
 
 
@@ -127,15 +131,21 @@ def judge(alerts: list[Alert], truth: list[tuple[datetime, str, str]]) -> None:
 
 def deliveries(truth: list[tuple[datetime, str, str]], start: datetime, end: datetime
                ) -> list[tuple[datetime, datetime, int]]:
-    """Runs of 'package' frames inside the polled period: (first, last, n)."""
+    """Runs of 'package' frames inside the polled period: (first, last, n).
+    An 'empty' frame between two package frames ends the run."""
     out: list[list] = []
-    for t, label, _ in truth:
-        if label != "package" or not start <= t <= end:
+    gone = True  # an empty frame since the last package frame
+    for t, label, _ in sorted(truth):
+        if not start <= t <= end:
             continue
-        if out and t - out[-1][1] <= DELIVERY_GAP:
+        if label != "package":
+            gone = gone or label == "empty"
+            continue
+        if out and not gone and t - out[-1][1] <= DELIVERY_MAX_GAP:
             out[-1][1], out[-1][2] = t, out[-1][2] + 1
         else:
             out.append([t, t, 1])
+        gone = False
     return [tuple(x) for x in out]
 
 

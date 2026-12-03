@@ -54,6 +54,15 @@ class TestReplay(unittest.TestCase):
         self.assertEqual([(a.verdict, a.evidence) for a in alerts],
                          [("true", "p.jpg"), ("false", "e.jpg"), ("unverified", "")])
 
+    def test_overnight_package_is_one_delivery(self):
+        # Night baselines are an hour apart: still one delivery until an empty frame.
+        hours = [T0 + timedelta(hours=h) for h in range(8)]
+        truth = [(x, "package", f"{i}.jpg") for i, x in enumerate(hours)]
+        truth += [(T0 + timedelta(hours=8), "empty", "gone.jpg"), (T0 + timedelta(hours=9), "package", "next.jpg")]
+        dels = replay.deliveries(truth, T0 - timedelta(days=1), T0 + timedelta(days=1))
+        self.assertEqual([(a, b, n) for a, b, n in dels],
+                         [(hours[0], hours[-1], 8), (T0 + timedelta(hours=9), T0 + timedelta(hours=9), 1)])
+
     def test_deliveries_and_caught(self):
         t = [T0, T0 + timedelta(minutes=20), T0 + timedelta(minutes=40), T0 + timedelta(hours=3)]
         truth = [(x, "package", f"{i}.jpg") for i, x in enumerate(t)] + [(T0 + timedelta(hours=1), "empty", "e")]
