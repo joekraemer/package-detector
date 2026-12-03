@@ -62,6 +62,13 @@ class Labels(unittest.TestCase):
 
 
 class Split(unittest.TestCase):
+    def test_force_train_days(self):
+        sides = {"2026-11-22/doorbell/1.jpg": "val", "2026-12-02/doorbell/2.jpg": "val",
+                 "2026-11-21/doorbell/3.jpg": "train"}
+        self.assertEqual(train.force_train(sides, {"2026-11-22"}),
+                         {"2026-11-22/doorbell/1.jpg": "train", "2026-12-02/doorbell/2.jpg": "val",
+                          "2026-11-21/doorbell/3.jpg": "train"})
+
     def test_val_day_keeps_its_real_delivery_and_newest_staged_go_to_val(self):
         labels = train.resolve_labels(ROWS, {"2026-11-03/doorbell/180533_arrive.jpg": "package"})
         sides = train.split(ROWS, labels)

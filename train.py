@@ -232,7 +232,14 @@ def paste(base: Image.Image, patch: Image.Image, rng: random.Random, floor_top: 
 
 # ------------------------------------------------------------ prepare
 
-def cmd_prepare(data: Path, out: Path, cameras: list[str] | None, seed: int) -> int:
+def force_train(sides: dict[str, str], days: set[str]) -> dict[str, str]:
+    """Frames on `days` go to training whatever split() decided: a real miss
+    (e.g. the Nov 22 box) must teach the model, not only score it."""
+    return {f: ("train" if f[:10] in days else s) for f, s in sides.items()}
+
+
+def cmd_prepare(data: Path, out: Path, cameras: list[str] | None, seed: int,
+                train_days: set[str] = frozenset()) -> int:
     """One dataset for every camera with a zone (or just `cameras`).
 
     Each camera gets its own labels, day split and zone crops. Package
@@ -278,7 +285,7 @@ def cmd_prepare(data: Path, out: Path, cameras: list[str] | None, seed: int) -> 
         labels, held = hold_out(labels, test_days)
         if held:
             print(f"{cam}: {len(held)} labelled frames on test days {sorted(test_days)} held out")
-        sides = split(rows, labels, cam_staged, group=night_of)
+        sides = force_train(split(rows, labels, cam_staged, group=night_of), set(train_days))
         per_cam[cam] = (labels, sides)
         sides_all.update(sides)
     boxes = json.loads(BOXES.read_text()) if BOXES.is_file() else {}
@@ -510,6 +517,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seed", type=int, default=0)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("prepare")
+    p.add_argument("--train-day", action="append", default=[], metavar="YYYY-MM-DD",
+                   help="always put this day's frames in training (repeatable)")
     p.add_argument("--camera", action="append",
                    help="limit to this camera (repeatable); default: every camera with a zone")
     f = sub.add_parser("fit")
@@ -523,7 +532,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "compare":
         return cmd_compare(a.data, a.models, tuple(a.cutoff or (0.5, 0.7)))
     if a.cmd == "prepare":
-        return cmd_prepare(a.data, a.out, a.camera, a.seed)
+        return cmd_prepare(a.data, a.out, a.camera, a.seed, set(a.train_day))
     if a.cmd == "export":
         return cmd_export()
     return cmd_fit(a.out, a.epochs, a.seed)
